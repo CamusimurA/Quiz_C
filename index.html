@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>チーム対抗 Quiz システム</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&family=Poppins:wght@700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      /* ライトテーマ（パワポ 2〜11ページベース） */
+      --bg-main: #f4f6fb;
+      --bg-card: #ffffff;
+      --bg-sub: #eef2f9;
+      --text-main: #182032;
+      --text-muted: #5a657d;
+      --border-color: #dce3f0;
+
+      /* アクセントカラー（パワポのQ/A・4択A〜D配色準拠） */
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --accent-answer: #e11d48;
+      --accent-gold: #f59e0b;
+      --accent-green: #10b981;
+
+      --choice-a: #ef4444;
+      --choice-b: #3b82f6;
+      --choice-c: #10b981;
+      --choice-d: #f59e0b;
+    }
+
+    body.dark-theme {
+      /* ダークテーマ（パワポ 12〜21ページベース） */
+      --bg-main: #0f172a;
+      --bg-card: #1e293b;
+      --bg-sub: #273449;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      min-height: 100vh;
+      transition: background-color 0.25s, color 0.25s;
+    }
+
+    .font-en {
+      font-family: 'Poppins', 'Noto Sans JP', sans-serif;
+    }
+
+    /* 共通バッジ・ピル */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      border-radius: 10px;
+      padding: 6px 16px;
+      font-size: 1rem;
+      letter-spacing: 0.04em;
+    }
+    .badge-q { background: var(--primary); color: #fff; font-size: 1.35rem; padding: 8px 20px; }
+    .badge-a { background: var(--accent-answer); color: #fff; font-size: 1.35rem; padding: 8px 20px; }
+    .badge-genre { background: var(--bg-sub); color: var(--text-main); border: 2px solid var(--border-color); }
+    .badge-type { background: #e0e7ff; color: #1e40af; }
+    body.dark-theme .badge-type { background: #312e81; color: #c7d2fe; }
+    .badge-pt { background: var(--accent-gold); color: #182032; font-size: 1.2rem; }
+
+    /* ボタン共通 */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 20px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.15s;
+      font-family: inherit;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-danger { background: var(--accent-answer); color: #fff; }
+    .btn-success { background: var(--accent-green); color: #fff; }
+    .btn-warning { background: var(--accent-gold); color: #182032; }
+    .btn-outline { background: var(--bg-card); color: var(--text-main); border: 2px solid var(--border-color); }
+
+    /* =========================================
+       ① プロジェクター投影画面（Screen View）
+    ========================================= */
+    .screen-wrapper {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      padding: 28px 44px;
+      position: relative;
+    }
+
+    .theme-toggle-btn {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      z-index: 50;
+      opacity: 0.35;
+      font-size: 0.8rem;
+      padding: 6px 12px;
+    }
+    .theme-toggle-btn:hover { opacity: 1; }
+
+    /* タイトル待機画面（パワポ1枚目オマージュ） */
+    .title-hero {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 24px;
+    }
+    .title-sub-pill {
+      background: var(--primary);
+      color: #fff;
+      font-size: 1.8rem;
+      font-weight: 900;
+      padding: 10px 36px;
+      border-radius: 999px;
+      letter-spacing: 0.12em;
+    }
+    .title-main-logo {
+      font-size: 7.5rem;
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .title-q-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 130px;
+      height: 130px;
+      border-radius: 32px;
+      background: var(--accent-gold);
+      color: #182032;
+      font-size: 6rem;
+      transform: rotate(-6deg);
+    }
+    .waiting-teams {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+    .waiting-team-chip {
+      background: var(--bg-card);
+      border: 2px solid var(--border-color);
+      padding: 12px 28px;
+      border-radius: 14px;
+      font-size: 1.4rem;
+      font-weight: 700;
+    }
+
+    /* スライドヘッダー（Q.01 / ジャンル / 形式 / 10 pt） */
+    .slide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      flex-shrink: 0;
+    }
+    .slide-header-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .slide-header-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* 問題エリア */
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 22px;
+      min-height: 0;
+    }
+
+    .question-box {
+      background: var(--bg-card);
+      border: 3px solid var(--border-color);
+      border-radius: 20px;
+      padding: 28px 36px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+    }
+    .question-text-lg {
+      font-size: 2.5rem;
+      font-weight: 900;
+      line-height: 1.45;
+    }
+    .question-text-sm {
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* 画像・動画メディア枠 */
+    .media-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      border-radius: 18px;
+      overflow: hidden;
+      max-height: 380px;
+    }
+    .media-stage img, .media-stage video, .media-stage iframe {
+      width: 100%;
+      height: 100%;
+      max-height: 380px;
+      object-fit: contain;
+      border: none;
+    }
+
+    /* 4択グリッド（パワポ Q.02 / Q.04 準拠） */
+    .choices-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+    .choice-card {
+      background: var(--bg-card);
+      border: 3px solid var(--border-color);
+      border-radius: 16px;
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      position: relative;
+      transition: all 0.25s;
+    }
+    .choice-card.image-mode {
+      flex-direction: column;
+      align-items: stretch;
+      padding: 14px;
+    }
+    .choice-card.image-mode img {
+      width: 100%;
+      height: 165px;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #000;
+    }
+    .choice-key {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      color: #fff;
+      font-size: 1.8rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .key-A { background: var(--choice-a); }
+    .key-B { background: var(--choice-b); }
+    .key-C { background: var(--choice-c); }
+    .key-D { background: var(--choice-d); }
+    .choice-label {
+      font-size: 1.8rem;
+      font-weight: 700;
+    }
+
+    /* 正解発表時の4択強調 */
+    .choice-card.is-correct-choice {
+      border-color: var(--accent-answer);
+      background: #fff1f2;
+      transform: scale(1.02);
+      box-shadow: 0 10px 25px rgba(225, 29, 72, 0.2);
+    }
+    body.dark-theme .choice-card.is-correct-choice {
+      background: #4c0519;
+    }
+    .choice-card.is-dimmed {
+      opacity: 0.4;
+    }
+    .correct-pill-tag {
+      position: absolute;
+      top: -14px;
+      right: 18px;
+      background: var(--accent-answer);
+      color: #fff;
+      font-weight: 900;
+      padding: 4px 16px;
+      border-radius: 999px;
+      font-size: 1.1rem;
+    }
+
+    /* 正解発表バナー＆解説（A.01〜A.05準拠） */
+    .correct-banner {
+      background: var(--bg-card);
+      border: 4px solid var(--accent-answer);
+      border-radius: 20px;
+      padding: 20px 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .correct-answer-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .correct-answer-text {
+      font-size: 2.6rem;
+      font-weight: 900;
+      color: var(--accent-answer);
+    }
+    .explanation-box {
+      background: var(--bg-sub);
+      border-radius: 12px;
+      padding: 12px 18px;
+      font-size: 1.25rem;
+      color: var(--text-main);
+    }
+
+    /* フッター指示バー（フリップに答えを書いてください等） */
+    .slide-footer-hint {
+      text-align: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      padding-top: 10px;
+      flex-shrink: 0;
+    }
+
+    /* 【新規調和レイアウト】各チームの解答一覧グリッド */
+    .team-answers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+      flex: 1;
+      align-content: center;
+    }
+    .team-ans-card {
+      background: var(--bg-card);
+      border: 3px solid var(--border-color);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      transition: all 0.3s;
+    }
+    .team-ans-card.highlight-correct {
+      border-color: var(--accent-gold);
+      background: #fffbeb;
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.3);
+      transform: translateY(-4px);
+    }
+    body.dark-theme .team-ans-card.highlight-correct {
+      background: #451a03;
+    }
+    .team-ans-card.highlight-wrong {
+      opacity: 0.45;
+    }
+    .team-ans-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--border-color);
+      padding-bottom: 8px;
+    }
+    .team-ans-name {
+      font-size: 1.35rem;
+      font-weight: 900;
+    }
+    .team-ans-content {
+      flex: 1;
+      min-height: 130px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .team-ans-text {
+      font-size: 2.1rem;
+      font-weight: 900;
+      word-break: break-word;
+    }
+    .team-ans-img {
+      width: 100%;
+      max-height: 170px;
+      object-fit: contain;
+      background: #fff;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+    }
+
+    /* 得点ランキング画面 */
+    .scoreboard-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .score-row {
+      background: var(--bg-card);
+      border: 3px solid var(--border-color);
+      border-radius: 16px;
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 1.8rem;
+      font-weight: 900;
+    }
+    .score-row.rank-1 {
+      border-color: var(--accent-gold);
+      background: #fffbeb;
+    }
+    body.dark-theme .score-row.rank-1 {
+      background: #451a03;
+    }
+
+    /* =========================================
+       ② 参加者スマホ画面（Team View）
+    ========================================= */
+    .mobile-container {
+      max-width: 540px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .mobile-topbar {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 18px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 900;
+    }
+    .mobile-card {
+      background: var(--bg-card);
+      border: 2px solid var(--border-color);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .mobile-choices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .mobile-choice-btn {
+      padding: 20px 12px;
+      border-radius: 14px;
+      border: 3px solid transparent;
+      color: #fff;
+      font-size: 1.6rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .mobile-choice-btn span.sub {
+      font-size: 0.85rem;
+      font-weight: 700;
+      opacity: 0.95;
+    }
+    .mobile-choice-btn.selected {
+      border-color: #182032;
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35);
+    }
+    input[type="text"], textarea, select {
+      width: 100%;
+      padding: 12px 14px;
+      border: 2px solid var(--border-color);
+      border-radius: 10px;
+      font-size: 1rem;
+      font-family: inherit;
+      background: var(--bg-card);
+      color: var(--text-main);
+    }
+
+    /* =========================================
+       ③ 管理者PC画面（Admin View）
+    ========================================= */
+    .admin-container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .admin-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-card);
+      padding: 14px 20px;
+      border-radius: 14px;
+      border: 2px solid var(--border-color);
+      gap: 12px;
+    }
+    .admin-tabs {
+      display: flex;
+      gap: 8px;
+    }
+    .phase-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--bg-card);
+      padding: 16px;
+      border-radius: 14px;
+      border: 2px solid var(--border-color);
+      align-items: center;
+    }
+    .admin-answers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .admin-ans-card {
+      background: var(--bg-card);
+      border: 2px solid var(--border-color);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .admin-ans-card.approved { border-color: var(--primary); }
+    .admin-ans-card.correct { border-color: var(--accent-green); background: #f0fdf4; }
+    .admin-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--bg-card);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .admin-table th, .admin-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-color);
+      text-align: left;
+      font-size: 0.9rem;
+    }
+    .admin-table th { background: var(--bg-sub); font-weight: 900; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    .form-full { grid-column: 1 / -1; }
+    label { display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 4px; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <div id="app">読み込み中...</div>
+
+  <script>
+    // =========================================================
+    // ★ 1. Supabase 接続設定（ここをご自身のプロジェクト値に変更）
+    // =========================================================
+    const SUPABASE_URL = 'https://qwjascgzpdrqxuygrtwg.supabase.co/rest/v1/';
+    const SUPABASE_ANON_KEY = 'sb_publishable_PHcuXgDtDhx_qOJznnu-JQ_jJ-7HFIt';
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const urlParams = new URLSearchParams(window.location.search);
+    const TOKEN = urlParams.get('t') || '';
+
+    let viewData = null;
+    let adminTab = 'live'; // 'live' | 'questions' | 'history'
+    let editingQuestion = null;
+    let selectedChoice = '';
+
+    // 形式ラベル変換
+    const TYPE_LABELS = {
+      free_text: '自由記述',
+      choice4: '4択',
+      image: '画像',
+      image_choice4: '画像4択',
+      video: '動画'
+    };
+
+    const PHASE_LABELS = {
+      waiting: '待機中（タイトル）',
+      answering: '出題中（解答受付中）',
+      closed: '解答締切',
+      show_answers: '各チーム解答発表',
+      show_correct: '正解発表',
+      scoreboard: '得点ランキング'
+    };
+
+    // YouTube URLを埋め込み形式に変換
+    function formatVideoEmbed(url) {
+      if (!url) return null;
+      const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+      if (ytMatch) {
+        return { type: 'youtube', src: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=0&rel=0` };
+      }
+      return { type: 'video', src: url };
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================
+    // データ取得 ＆ Realtime購読
+    // =========================================================
+    async function fetchViewData() {
+      if (!TOKEN) {
+        renderTokenLauncher();
+        return;
+      }
+      const { data, error } = await sb.rpc('get_view_data', { p_token: TOKEN });
+      if (error) {
+        document.getElementById('app').innerHTML = `<div style="padding:40px;text-align:center;">通信エラー: ${escapeHtml(error.message)}</div>`;
+        return;
+      }
+      if (data?.error === 'INVALID_TOKEN') {
+        renderTokenLauncher('無効なURLトークンです。正しいQRコードまたはURLからアクセスしてください。');
+        return;
+      }
+      viewData = data;
+      renderApp();
+    }
+
+    function setupRealtime() {
+      if (!TOKEN) return;
+      sb.channel('quiz-realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'quiz_state' }, () => fetchViewData())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'answers' }, () => fetchViewData())
+        .subscribe();
+
+      // 会場Wi-Fi瞬断対策の補助ポーリング（5秒間隔）
+      setInterval(() => {
+        if (document.visibilityState === 'visible') fetchViewData();
+      }, 5000);
+    }
+
+    // トークン未指定時の入口画面
+    function renderTokenLauncher(errMsg = '') {
+      document.getElementById('app').innerHTML = `
+        <div class="mobile-container" style="margin-top:40px;">
+          <div class="mobile-card" style="text-align:center;">
+            <h1 class="font-en" style="font-size:1.8rem;">チーム対抗 Quiz</h1>
+            <p style="color:var(--text-muted);font-size:0.9rem;">配布された専用URL（?t=...）からアクセスするか、以下にトークンを入力してください。</p>
+            ${errMsg ? `<p style="color:var(--accent-answer);font-weight:700;">${escapeHtml(errMsg)}</p>` : ''}
+            <input type="text" id="manual-token-input" placeholder="トークンを入力（例: admin_demo_9999）" />
+            <button class="btn btn-primary" onclick="location.href='?t=' + encodeURIComponent(document.getElementById('manual-token-input').value.trim())">画面を開く</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderApp() {
+      if (!viewData) return;
+      if (viewData.role === 'screen') renderScreenView();
+      else if (viewData.role === 'team') renderTeamView();
+      else if (viewData.role === 'admin') renderAdminView();
+    }
+
+    // =========================================================
+    // ① プロジェクター投影画面（パワポデザイン準拠 ＋ 解答一覧拡張）
+    // =========================================================
+    function toggleScreenTheme() {
+      document.body.classList.toggle('dark-theme');
+    }
+
+    function renderScreenView() {
+      const { phase, question, answers, teams } = viewData;
+      const qNumStr = question ? String(question.order_num).padStart(2, '0') : '01';
+      let contentHtml = '';
+
+      // 1. 待機画面（パワポ1枚目オマージュ）
+      if (phase === 'waiting' || !question) {
+        contentHtml = `
+          <div class="title-hero">
+            <div class="title-sub-pill">チーム対抗</div>
+            <div class="title-main-logo font-en">
+              <span class="title-q-mark">?</span>
+              <span>Quiz</span>
+            </div>
+            <div class="waiting-teams">
+              ${teams.map(t => `<div class="waiting-team-chip">${escapeHtml(t.name)}</div>`).join('')}
+            </div>
+          </div>
+        `;
+      }
+      // 2. 得点ランキング画面
+      else if (phase === 'scoreboard') {
+        contentHtml = `
+          <div class="slide-header">
+            <div class="slide-header-left">
+              <span class="badge badge-q font-en">RANKING</span>
+              <span class="badge badge-genre">現在の総合得点</span>
+            </div>
+          </div>
+          <div class="slide-body">
+            <div class="scoreboard-list">
+              ${teams.map((t, idx) => `
+                <div class="score-row ${idx === 0 ? 'rank-1' : ''}">
+                  <div style="display:flex;align-items:center;gap:20px;">
+                    <span class="font-en" style="font-size:2.2rem;color:${idx === 0 ? 'var(--accent-gold)' : 'var(--primary)'};">#${idx + 1}</span>
+                    <span>${escapeHtml(t.name)}</span>
+                  </div>
+                  <div class="font-en" style="font-size:2.4rem;color:var(--accent-answer);">${t.score} <span style="font-size:1.2rem;">pt</span></div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+      // 3. 出題中・締切画面（パワポ Q.01〜Q.05 準拠）
+      else if (phase === 'answering' || phase === 'closed') {
+        const isChoice = question.question_type === 'choice4' || question.question_type === 'image_choice4';
+        const hintText = phase === 'closed'
+          ? '【解答受付終了】まもなく解答を発表します'
+          : (isChoice ? 'スマホで選択肢の記号を選んで送信してください' : 'スマホで解答を入力・撮影して送信してください');
+
+        contentHtml = `
+          <div class="slide-header">
+            <div class="slide-header-left">
+              <span class="badge badge-q font-en">Q.${qNumStr}</span>
+              <span class="badge badge-genre">${escapeHtml(question.genre)}</span>
+              <span class="badge badge-type">${TYPE_LABELS[question.question_type] || ''}</span>
+            </div>
+            <div class="slide-header-right">
+              ${phase === 'closed' ? `<span class="badge badge-a">解答締切</span>` : ''}
+              <span class="badge badge-pt font-en">${question.points} pt</span>
+            </div>
+          </div>
+          <div class="slide-body">
+            <div class="question-box">
+              <div class="question-text-lg">${escapeHtml(question.question_text)}</div>
+            </div>
+            ${renderQuestionMedia(question, false)}
+            ${isChoice ? renderChoicesGrid(question, null) : ''}
+          </div>
+          <div class="slide-footer-hint">${hintText}</div>
+        `;
+      }
+      // 4. 【Web拡張】各チームの解答一覧表示（show_answers）＆ 正解発表ハイライト（show_correct）
+      else if (phase === 'show_answers' || phase === 'show_correct') {
+        const isShowCorrect = phase === 'show_correct';
+        const isChoice = question.question_type === 'choice4' || question.question_type === 'image_choice4';
+
+        // 解答が1つ以上承認されている場合は一覧を表示、0件の場合はパワポA.01〜A.05単体レイアウトで表示
+        const hasTeamAnswers = answers && answers.length > 0;
+
+        contentHtml = `
+          <div class="slide-header">
+            <div class="slide-header-left">
+              <span class="badge ${isShowCorrect ? 'badge-a' : 'badge-q'} font-en">${isShowCorrect ? 'A' : 'Q'}.${qNumStr}</span>
+              <span class="badge badge-genre">${escapeHtml(question.genre)}</span>
+              <span class="badge badge-type">${isShowCorrect ? '正解発表' : '各チームの解答'}</span>
+            </div>
+            <div class="slide-header-right">
+              <span class="badge badge-pt font-en">${question.points} pt</span>
+            </div>
+          </div>
+
+          <div class="slide-body">
+            <div class="question-text-sm">
+              <span class="badge badge-q font-en" style="font-size:0.9rem;padding:4px 10px;">Q</span>
+              <span>${escapeHtml(question.question_text)}</span>
+            </div>
+
+            ${isShowCorrect ? `
+              <div class="correct-banner">
+                <div class="correct-answer-row">
+                  <span class="badge badge-a">正解</span>
+                  <div class="correct-answer-text">${escapeHtml(question.correct_answer)}</div>
+                </div>
+                ${question.explanation ? `<div class="explanation-box">💡 ${escapeHtml(question.explanation)}</div>` : ''}
+              </div>
+            ` : ''}
+
+            ${isShowCorrect && question.question_type === 'video' && question.answer_media_url
+              ? renderQuestionMedia(question, true)
+              : ''}
+
+            ${hasTeamAnswers ? `
+              <div class="team-answers-grid">
+                ${answers.map(ans => {
+                  const cardCls = isShowCorrect
+                    ? (ans.is_correct ? 'highlight-correct' : 'highlight-wrong')
+                    : '';
+                  return `
+                    <div class="team-ans-card ${cardCls}">
+                      <div class="team-ans-header">
+                        <span class="team-ans-name">${escapeHtml(ans.team_name)}</span>
+                        ${isShowCorrect && ans.is_correct
+                          ? `<span class="badge badge-warning font-en" style="padding:3px 10px;font-size:0.85rem;">正解 +${ans.awarded_points}pt</span>`
+                          : ''}
+                      </div>
+                      <div class="team-ans-content">
+                        ${ans.image_url ? `<img src="${escapeHtml(ans.image_url)}" class="team-ans-img" alt="手書き解答" />` : ''}
+                        ${ans.answer_text ? renderFormattedTeamAnswer(ans.answer_text, isChoice) : ''}
+                        ${!ans.image_url && !ans.answer_text ? `<span style="color:var(--text-muted);">（無回答）</span>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : (isChoice ? renderChoicesGrid(question, isShowCorrect ? question.correct_answer : null) : '')}
+          </div>
+        `;
+      }
+
+      document.getElementById('app').innerHTML = `
+        <div class="screen-wrapper">
+          ${contentHtml}
+          <button class="btn btn-outline theme-toggle-btn" onclick="toggleScreenTheme()">🌓 配色切替</button>
+        </div>
+      `;
+    }
+
+    function renderQuestionMedia(question, isAnswerPhase) {
+      const targetUrl = isAnswerPhase && question.answer_media_url ? question.answer_media_url : question.media_url;
+      if (!targetUrl) return '';
+
+      if (question.question_type === 'image') {
+        return `<div class="media-stage"><img src="${escapeHtml(targetUrl)}" alt="問題画像" /></div>`;
+      }
+      if (question.question_type === 'video') {
+        const embed = formatVideoEmbed(targetUrl);
+        if (embed.type === 'youtube') {
+          return `<div class="media-stage"><iframe src="${escapeHtml(embed.src)}" allowfullscreen></iframe></div>`;
+        }
+        return `<div class="media-stage"><video src="${escapeHtml(embed.src)}" controls></video></div>`;
+      }
+      return '';
+    }
+
+    function renderChoicesGrid(question, correctKey) {
+      const choices = Array.isArray(question.choices) ? question.choices : [];
+      const isImgChoice = question.question_type === 'image_choice4';
+      return `
+        <div class="choices-grid">
+          ${choices.map(c => {
+            const isCorrect = correctKey && c.key === correctKey;
+            const isDimmed = correctKey && c.key !== correctKey;
+            return `
+              <div class="choice-card ${isImgChoice ? 'image-mode' : ''} ${isCorrect ? 'is-correct-choice' : ''} ${isDimmed ? 'is-dimmed' : ''}">
+                ${isCorrect ? `<span class="correct-pill-tag">正解</span>` : ''}
+                ${isImgChoice && c.image_url ? `<img src="${escapeHtml(c.image_url)}" alt="${escapeHtml(c.key)}" />` : ''}
+                <div style="display:flex;align-items:center;gap:14px;">
+                  <span class="choice-key key-${escapeHtml(c.key)} font-en">${escapeHtml(c.key)}</span>
+                  <span class="choice-label">${escapeHtml(c.label || '')}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderFormattedTeamAnswer(text, isChoice) {
+      if (isChoice && ['A', 'B', 'C', 'D'].includes(text.trim())) {
+        const k = text.trim();
+        return `<div class="choice-key key-${k} font-en" style="width:76px;height:76px;font-size:2.6rem;">${k}</div>`;
+      }
+      return `<div class="team-ans-text">${escapeHtml(text)}</div>`;
+    }
+
+    // =========================================================
+    // ② 参加者スマホ画面（Team View）
+    // =========================================================
+    function renderTeamView() {
+      const { team_name, team_score, phase, question, my_answer } = viewData;
+      let bodyHtml = '';
+
+      if (phase !== 'answering' || !question) {
+        bodyHtml = `
+          <div class="mobile-card" style="text-align:center;padding:32px 18px;">
+            <span class="badge badge-genre" style="margin:0 auto;">${PHASE_LABELS[phase] || '待機中'}</span>
+            <h2 style="font-size:1.3rem;">前のスクリーンにご注目ください</h2>
+            <p style="color:var(--text-muted);font-size:0.9rem;">次の問題が出題されると、ここに入力フォームが表示されます。</p>
+            ${my_answer ? `
+              <div style="background:var(--bg-sub);padding:12px;border-radius:10px;margin-top:8px;">
+                <div style="font-size:0.8rem;font-weight:700;color:var(--text-muted);">直前の提出内容</div>
+                ${my_answer.answer_text ? `<div style="font-weight:900;font-size:1.2rem;">${escapeHtml(my_answer.answer_text)}</div>` : ''}
+                ${my_answer.image_url ? `<img src="${escapeHtml(my_answer.image_url)}" style="max-height:140px;margin-top:8px;border-radius:8px;" />` : ''}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      } else {
+        const qNumStr = String(question.order_num).padStart(2, '0');
+        const isChoice = question.question_type === 'choice4' || question.question_type === 'image_choice4';
+        const allowText = !isChoice && (question.answer_input_type === 'text' || question.answer_input_type === 'both');
+        const allowHandwriting = !isChoice && (question.answer_input_type === 'handwriting' || question.answer_input_type === 'both');
+
+        if (!selectedChoice && my_answer?.answer_text && isChoice) {
+          selectedChoice = my_answer.answer_text;
+        }
+
+        bodyHtml = `
+          <div class="mobile-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span class="badge badge-q font-en" style="font-size:1rem;padding:4px 12px;">Q.${qNumStr}</span>
+              <span class="badge badge-pt font-en" style="font-size:0.95rem;padding:4px 12px;">${question.points} pt</span>
+            </div>
+            <div style="font-size:1.15rem;font-weight:900;line-height:1.4;">${escapeHtml(question.question_text)}</div>
+          </div>
+
+          ${my_answer ? `
+            <div style="background:#dcfce7;color:#166534;padding:12px 16px;border-radius:12px;font-weight:700;font-size:0.9rem;">
+              ✅ 解答送信済み（受付時間内なら再送信で上書きできます）
+            </div>
+          ` : ''}
+
+          <div class="mobile-card">
+            ${isChoice ? `
+              <label>選択肢をタップしてください</label>
+              <div class="mobile-choices">
+                ${(question.choices || []).map(c => `
+                  <button type="button"
+                    class="mobile-choice-btn key-${escapeHtml(c.key)} ${selectedChoice === c.key ? 'selected' : ''}"
+                    onclick="selectedChoice='${escapeHtml(c.key)}'; renderTeamView();">
+                    <span class="font-en">${escapeHtml(c.key)}</span>
+                    <span class="sub">${escapeHtml(c.label || '')}</span>
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            ${allowText ? `
+              <div>
+                <label>テキストで解答入力</label>
+                <input type="text" id="team-text-input" value="${escapeHtml(my_answer?.answer_text || '')}" placeholder="ここに答えを入力" />
+              </div>
+            ` : ''}
+
+            ${allowHandwriting ? `
+              <div>
+                <label>手書きフリップを撮影・アップロード</label>
+                <input type="file" id="team-file-input" accept="image/*" capture="environment" style="padding:10px;background:var(--bg-sub);border-radius:10px;width:100%;" />
+                <p style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">※自動で軽量サイズに圧縮して送信されます</p>
+              </div>
+            ` : ''}
+
+            <button class="btn btn-primary" id="team-submit-btn" style="width:100%;padding:16px;font-size:1.1rem;" onclick="handleTeamSubmit()">
+              解答を送信する
+            </button>
+          </div>
+        `;
+      }
+
+      document.getElementById('app').innerHTML = `
+        <div class="mobile-container">
+          <div class="mobile-topbar">
+            <span>${escapeHtml(team_name)}</span>
+            <span class="font-en">${team_score} pt</span>
+          </div>
+          ${bodyHtml}
+        </div>
+      `;
+    }
+
+    // スマホ画像をCanvasで長辺1000px・JPEG圧縮
+    function compressImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1000;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('圧縮失敗')), 'image/jpeg', 0.75);
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleTeamSubmit() {
+      const btn = document.getElementById('team-submit-btn');
+      const q = viewData.question;
+      const isChoice = q.question_type === 'choice4' || q.question_type === 'image_choice4';
+
+      const textEl = document.getElementById('team-text-input');
+      const fileEl = document.getElementById('team-file-input');
+
+      const answerText = isChoice ? selectedChoice : (textEl ? textEl.value.trim() : '');
+      const file = fileEl && fileEl.files ? fileEl.files[0] : null;
+
+      if (!answerText && !file && !viewData.my_answer?.image_url) {
+        alert('解答を入力するか、写真を撮影してください。');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '送信中...';
+
+      try {
+        let uploadedUrl = viewData.my_answer?.image_url || null;
+
+        if (file) {
+          const compressedBlob = await compressImageFile(file);
+          const fileName = `${crypto.randomUUID()}.jpg`;
+          const { error: upErr } = await sb.storage
+            .from('answer-images')
+            .upload(fileName, compressedBlob, { contentType: 'image/jpeg' });
+          if (upErr) throw upErr;
+
+          const { data: pubData } = sb.storage.from('answer-images').getPublicUrl(fileName);
+          uploadedUrl = pubData.publicUrl;
+        }
+
+        const { data, error } = await sb.rpc('submit_answer', {
+          p_token: TOKEN,
+          p_text: answerText || null,
+          p_image_url: uploadedUrl
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+
+        alert('解答を送信しました！');
+        await fetchViewData();
+      } catch (err) {
+        alert('送信に失敗しました: ' + err.message);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '解答を送信する';
+        }
+      }
+    }
+
+    // =========================================================
+    // ③ 管理者PC画面（進行・検閲・採点・問題登録・履歴確認）
+    // =========================================================
+    function renderAdminView() {
+      const { state, current_question, questions, teams, answers, all_history } = viewData;
+
+      let mainTabHtml = '';
+
+      // タブ1：ライブ進行・検閲・採点
+      if (adminTab === 'live') {
+        const phases = [
+          { id: 'waiting', label: '1. 待機画面', cls: 'btn-outline' },
+          { id: 'answering', label: '2. 出題・受付開始', cls: 'btn-primary' },
+          { id: 'closed', label: '3. 解答締切', cls: 'btn-warning' },
+          { id: 'show_answers', label: '4. 解答一覧発表', cls: 'btn-primary' },
+          { id: 'show_correct', label: '5. 正解発表', cls: 'btn-danger' },
+          { id: 'scoreboard', label: '6. 得点表', cls: 'btn-success' }
+        ];
+
+        mainTabHtml = `
+          <div class="phase-bar">
+            <div style="min-width:240px;">
+              <label>出題する問題を選択</label>
+              <select id="admin-q-select" onchange="adminChangeState(Number(this.value), '${state.phase}')">
+                <option value="">-- 問題未選択 --</option>
+                ${questions.map(q => `
+                  <option value="${q.id}" ${state.current_question_id === q.id ? 'selected' : ''}>
+                    Q.${String(q.order_num).padStart(2,'0')} [${TYPE_LABELS[q.question_type]}] ${escapeHtml(q.question_text).slice(0, 24)}
+                  </option>
+                `).join('')}
+              </select>
+            </div>
+            <div style="flex:1;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+              ${phases.map(p => `
+                <button class="btn ${state.phase === p.id ? 'btn-danger' : p.cls}"
+                  style="${state.phase === p.id ? 'box-shadow:0 0 0 3px rgba(225,29,72,0.35);' : ''}"
+                  onclick="adminChangeState(${state.current_question_id || 'null'}, '${p.id}')">
+                  ${p.label}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          ${current_question ? `
+            <div style="background:var(--bg-card);padding:16px 20px;border-radius:14px;border:2px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+              <div>
+                <span class="badge badge-q font-en" style="font-size:0.9rem;padding:4px 10px;">Q.${String(current_question.order_num).padStart(2,'0')}</span>
+                <strong style="margin-left:8px;">${escapeHtml(current_question.question_text)}</strong>
+              </div>
+              <div style="background:#fff1f2;color:#be123c;padding:6px 14px;border-radius:8px;font-weight:900;">
+                正答：${escapeHtml(current_question.correct_answer)}（${current_question.points} pt）
+              </div>
+            </div>
+          ` : ''}
+
+          <div>
+            <h3 style="margin-bottom:12px;">各チームの解答状況・検閲・採点（${answers.length} / ${teams.length} チーム提出済）</h3>
+            <div class="admin-answers-grid">
+              ${teams.map(t => {
+                const ans = answers.find(a => a.team_id === t.id);
+                if (!ans) {
+                  return `
+                    <div class="admin-ans-card" style="opacity:0.6;">
+                      <div style="display:flex;justify-content:space-between;">
+                        <strong>${escapeHtml(t.name)}</strong>
+                        <span>現在 ${t.score} pt</span>
+                      </div>
+                      <div style="padding:28px 0;text-align:center;color:var(--text-muted);">未提出</div>
+                    </div>
+                  `;
+                }
+                return `
+                  <div class="admin-ans-card ${ans.is_approved ? 'approved' : ''} ${ans.is_correct ? 'correct' : ''}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <strong>${escapeHtml(t.name)}（合計 ${t.score} pt）</strong>
+                      <span class="badge ${ans.is_approved ? 'btn-primary' : 'badge-genre'}" style="padding:3px 10px;font-size:0.8rem;">
+                        ${ans.is_approved ? '公開OK（投影可）' : '未承認（非表示）'}
+                      </span>
+                    </div>
+
+                    <div style="background:var(--bg-sub);padding:12px;border-radius:10px;min-height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+                      ${ans.image_url ? `<a href="${escapeHtml(ans.image_url)}" target="_blank"><img src="${escapeHtml(ans.image_url)}" style="max-height:140px;border-radius:8px;" /></a>` : ''}
+                      ${ans.answer_text ? `<div style="font-size:1.35rem;font-weight:900;margin-top:4px;">${escapeHtml(ans.answer_text)}</div>` : ''}
+                    </div>
+
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button class="btn ${ans.is_approved ? 'btn-outline' : 'btn-primary'}" style="flex:1;padding:8px;"
+                        onclick="adminGrade(${ans.id}, ${!ans.is_approved}, ${Boolean(ans.is_correct)}, ${ans.awarded_points})">
+                        ${ans.is_approved ? '非公開に戻す' : '👁 公開OKにする'}
+                      </button>
+                      <button class="btn ${ans.is_correct === true ? 'btn-success' : 'btn-outline'}" style="padding:8px 12px;"
+                        onclick="adminGrade(${ans.id}, true, true, ${current_question?.points || 10})">
+                        ⭕ 正解
+                      </button>
+                      <button class="btn ${ans.is_correct === false ? 'btn-danger' : 'btn-outline'}" style="padding:8px 12px;"
+                        onclick="adminGrade(${ans.id}, ${ans.is_approved}, false, 0)">
+                        ❌ 不正解
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      // タブ2：問題の登録・編集（後追い投入用）
+      else if (adminTab === 'questions') {
+        const q = editingQuestion || {
+          id: null, order_num: questions.length + 1, genre: '一般',
+          question_type: 'free_text', answer_input_type: 'both',
+          question_text: '', media_url: '', answer_media_url: '',
+          choices: [{key:'A',label:'',image_url:''},{key:'B',label:'',image_url:''},{key:'C',label:'',image_url:''},{key:'D',label:'',image_url:''}],
+          correct_answer: '', explanation: '', points: 10
+        };
+        const ch = Array.isArray(q.choices) && q.choices.length === 4
+          ? q.choices
+          : [{key:'A',label:'',image_url:''},{key:'B',label:'',image_url:''},{key:'C',label:'',image_url:''},{key:'D',label:'',image_url:''}];
+
+        mainTabHtml = `
+          <div style="background:var(--bg-card);padding:20px;border-radius:14px;border:2px solid var(--border-color);">
+            <h3 style="margin-bottom:14px;">${q.id ? `Q.${q.order_num} を編集中` : '新規問題の追加'}</h3>
+            <div class="form-grid">
+              <div>
+                <label>問題番号（order_num）</label>
+                <input type="number" id="qf-order" value="${q.order_num}" />
+              </div>
+              <div>
+                <label>ジャンル名</label>
+                <input type="text" id="qf-genre" value="${escapeHtml(q.genre)}" />
+              </div>
+              <div>
+                <label>出題形式（スライド見た目）</label>
+                <select id="qf-type">
+                  <option value="free_text" ${q.question_type==='free_text'?'selected':''}>自由記述（Q.01）</option>
+                  <option value="choice4" ${q.question_type==='choice4'?'selected':''}>4択（Q.02）</option>
+                  <option value="image" ${q.question_type==='image'?'selected':''}>画像（Q.03）</option>
+                  <option value="image_choice4" ${q.question_type==='image_choice4'?'selected':''}>画像4択（Q.04）</option>
+                  <option value="video" ${q.question_type==='video'?'selected':''}>動画（Q.05）</option>
+                </select>
+              </div>
+              <div>
+                <label>参加者のスマホ解答方法</label>
+                <select id="qf-input-type">
+                  <option value="both" ${q.answer_input_type==='both'?'selected':''}>テキスト入力 ＆ 手書き撮影の両方</option>
+                  <option value="handwriting" ${q.answer_input_type==='handwriting'?'selected':''}>手書き撮影のみ（漢字問題など）</option>
+                  <option value="text" ${q.answer_input_type==='text'?'selected':''}>テキスト入力のみ</option>
+                  <option value="choice" ${q.answer_input_type==='choice'?'selected':''}>4択ボタン（A〜D）</option>
+                </select>
+              </div>
+              <div class="form-full">
+                <label>問題文</label>
+                <textarea id="qf-text" rows="2">${escapeHtml(q.question_text)}</textarea>
+              </div>
+              <div>
+                <label>問題メディアURL（画像問題・動画問題用／YouTube可）</label>
+                <input type="text" id="qf-media" value="${escapeHtml(q.media_url || '')}" placeholder="https://..." />
+              </div>
+              <div>
+                <label>正解発表時の動画URL（動画問題で解答動画を流す場合）</label>
+                <input type="text" id="qf-ans-media" value="${escapeHtml(q.answer_media_url || '')}" placeholder="https://..." />
+              </div>
+
+              <div class="form-full" style="background:var(--bg-sub);padding:14px;border-radius:10px;">
+                <label style="margin-bottom:8px;">4択選択肢（4択・画像4択の場合のみ入力）</label>
+                <div class="form-grid">
+                  ${ch.map((c, i) => `
+                    <div style="display:flex;gap:6px;">
+                      <strong style="padding:10px 6px;">${c.key}</strong>
+                      <input type="text" id="qf-c-label-${i}" value="${escapeHtml(c.label || '')}" placeholder="選択肢${c.key}テキスト" />
+                      <input type="text" id="qf-c-img-${i}" value="${escapeHtml(c.image_url || '')}" placeholder="画像URL(任意)" />
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div>
+                <label>正答（4択の場合は A / B / C / D のいずれかを入力）</label>
+                <input type="text" id="qf-correct" value="${escapeHtml(q.correct_answer)}" />
+              </div>
+              <div>
+                <label>配点（pt）</label>
+                <input type="number" id="qf-points" value="${q.points}" />
+              </div>
+              <div class="form-full">
+                <label>補足・解説（正解発表時に表示・任意）</label>
+                <input type="text" id="qf-exp" value="${escapeHtml(q.explanation || '')}" />
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;margin-top:16px;">
+              <button class="btn btn-primary" onclick="adminSaveQuestion(${q.id || 'null'})">保存する</button>
+              ${q.id ? `<button class="btn btn-outline" onclick="editingQuestion=null; renderAdminView();">キャンセル</button>` : ''}
+            </div>
+          </div>
+
+          <table class="admin-table">
+            <thead>
+              <tr><th>No</th><th>ジャンル</th><th>形式</th><th>問題文</th><th>正答</th><th>配点</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+              ${questions.map(item => `
+                <tr>
+                  <td><strong>Q.${String(item.order_num).padStart(2,'0')}</strong></td>
+                  <td>${escapeHtml(item.genre)}</td>
+                  <td>${TYPE_LABELS[item.question_type]}</td>
+                  <td>${escapeHtml(item.question_text)}</td>
+                  <td><strong>${escapeHtml(item.correct_answer)}</strong></td>
+                  <td>${item.points} pt</td>
+                  <td style="display:flex;gap:6px;">
+                    <button class="btn btn-outline" style="padding:6px 10px;font-size:0.8rem;" onclick='editingQuestion=${JSON.stringify(item)}; renderAdminView();'>編集</button>
+                    <button class="btn btn-danger" style="padding:6px 10px;font-size:0.8rem;" onclick="adminDeleteQuestion(${item.id})">削除</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      // タブ3：全問解答履歴の確認（後から見返す用）
+      else if (adminTab === 'history') {
+        mainTabHtml = `
+          <div style="background:var(--bg-card);padding:20px;border-radius:14px;border:2px solid var(--border-color);">
+            <h3 style="margin-bottom:12px;">全問・全チームの解答履歴一覧</h3>
+            <table class="admin-table">
+              <thead>
+                <tr><th>問題</th><th>チーム</th><th>テキスト解答</th><th>手書き画像</th><th>判定</th><th>獲得点</th></tr>
+              </thead>
+              <tbody>
+                ${(all_history || []).map(h => `
+                  <tr>
+                    <td>Q.${String(h.question_order).padStart(2,'0')}（正答: ${escapeHtml(h.correct_answer)}）</td>
+                    <td><strong>${escapeHtml(h.team_name)}</strong></td>
+                    <td>${escapeHtml(h.answer_text || '-')}</td>
+                    <td>${h.image_url ? `<a href="${escapeHtml(h.image_url)}" target="_blank">画像を開く</a>` : '-'}</td>
+                    <td>${h.is_correct === true ? '⭕ 正解' : (h.is_correct === false ? '❌ 不正解' : '未採点')}</td>
+                    <td>${h.awarded_points} pt</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      document.getElementById('app').innerHTML = `
+        <div class="admin-container">
+          <div class="admin-nav">
+            <div>
+              <strong style="font-size:1.2rem;">🎛 クイズ管理者コンソール</strong>
+              <span class="badge badge-genre" style="margin-left:10px;font-size:0.85rem;">現在：${PHASE_LABELS[state.phase]}</span>
+            </div>
+            <div class="admin-tabs">
+              <button class="btn ${adminTab==='live'?'btn-primary':'btn-outline'}" onclick="adminTab='live'; renderAdminView();">進行・検閲・採点</button>
+              <button class="btn ${adminTab==='questions'?'btn-primary':'btn-outline'}" onclick="adminTab='questions'; renderAdminView();">問題登録・編集</button>
+              <button class="btn ${adminTab==='history'?'btn-primary':'btn-outline'}" onclick="adminTab='history'; renderAdminView();">全解答履歴</button>
+            </div>
+          </div>
+          ${mainTabHtml}
+        </div>
+      `;
+    }
+
+    async function adminChangeState(questionId, phase) {
+      await sb.rpc('admin_update_state', {
+        p_token: TOKEN,
+        p_question_id: questionId,
+        p_phase: phase
+      });
+      await fetchViewData();
+    }
+
+    async function adminGrade(answerId, isApproved, isCorrect, points) {
+      await sb.rpc('admin_grade_answer', {
+        p_token: TOKEN,
+        p_answer_id: answerId,
+        p_is_approved: isApproved,
+        p_is_correct: isCorrect,
+        p_points: points
+      });
+      await fetchViewData();
+    }
+
+    async function adminSaveQuestion(id) {
+      const choices = [0, 1, 2, 3].map(i => ({
+        key: ['A', 'B', 'C', 'D'][i],
+        label: document.getElementById(`qf-c-label-${i}`).value.trim(),
+        image_url: document.getElementById(`qf-c-img-${i}`).value.trim()
+      }));
+
+      const { data, error } = await sb.rpc('admin_upsert_question', {
+        p_token: TOKEN,
+        p_id: id,
+        p_order_num: Number(document.getElementById('qf-order').value),
+        p_genre: document.getElementById('qf-genre').value.trim() || '一般',
+        p_question_type: document.getElementById('qf-type').value,
+        p_answer_input_type: document.getElementById('qf-input-type').value,
+        p_question_text: document.getElementById('qf-text').value.trim(),
+        p_media_url: document.getElementById('qf-media').value.trim(),
+        p_answer_media_url: document.getElementById('qf-ans-media').value.trim(),
+        p_choices: choices,
+        p_correct_answer: document.getElementById('qf-correct').value.trim(),
+        p_explanation: document.getElementById('qf-exp').value.trim(),
+        p_points: Number(document.getElementById('qf-points').value) || 10
+      });
+
+      if (error || data?.error) {
+        alert('保存エラー: ' + (error?.message || data?.error));
+        return;
+      }
+      editingQuestion = null;
+      await fetchViewData();
+    }
+
+    async function adminDeleteQuestion(id) {
+      if (!confirm('この問題を削除しますか？')) return;
+      await sb.rpc('admin_delete_question', { p_token: TOKEN, p_id: id });
+      await fetchViewData();
+    }
+
+    // 起動
+    fetchViewData();
+    setupRealtime();
+  </script>
+</body>
+</html>
