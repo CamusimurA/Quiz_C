@@ -253,7 +253,7 @@ function renderScreenView() {
       <div class="pp-pt-box">${question.points} pt</div>
     `;
   }
-  // 3. 各チームの解答一覧（択一はまとめ表示 / 記述・手書きは6チームずつページング）
+  // 3. 各チームの解答一覧（択一はまとめ表示 / それ以外は全チームを6チームずつページング）
   else if (phase === 'show_answers') {
     const isChoice = isChoiceType(question.question_type);
     const list = answers || [];
@@ -271,9 +271,20 @@ function renderScreenView() {
         <div class="pp-pt-box">${question.points} pt</div>
       `;
     } else {
-      const totalPages = Math.max(1, Math.ceil(list.length / ANSWERS_PER_PAGE));
+      const answerMap = new Map(list.map(a => [a.team_id, a]));
+      const allTeamRows = (teams || []).map(t => {
+        const ans = answerMap.get(t.id);
+        return {
+          team_id: t.id,
+          team_name: t.name,
+          answer_text: ans ? ans.answer_text : null,
+          image_url: ans ? ans.image_url : null,
+          has_approved: Boolean(ans)
+        };
+      });
+      const totalPages = Math.max(1, Math.ceil(allTeamRows.length / ANSWERS_PER_PAGE));
       const safePage = Math.min(displayPage, totalPages);
-      const slice = list.slice((safePage - 1) * ANSWERS_PER_PAGE, safePage * ANSWERS_PER_PAGE);
+      const slice = allTeamRows.slice((safePage - 1) * ANSWERS_PER_PAGE, safePage * ANSWERS_PER_PAGE);
       const gridCls = slice.length <= 2 ? 'cols-2 rows-1' : (slice.length <= 4 ? 'cols-2' : 'cols-3');
 
       innerHtml = `
@@ -285,20 +296,20 @@ function renderScreenView() {
           <span class="pp-q-bar-text">${escapeHtml(question.question_text)}</span>
         </div>
         <div class="pp-answers-stage ${gridCls}">
-          ${slice.length > 0 ? slice.map(ans => `
+          ${slice.map(ans => `
             <div class="pp-team-card">
               <div class="pp-team-card-head">
                 <span class="pp-team-card-name">${escapeHtml(ans.team_name)}</span>
               </div>
               <div class="pp-team-card-body">
-                ${ans.image_url ? `<img src="${escapeHtml(ans.image_url)}" class="pp-team-card-img" alt="解答画像" />` : ''}
-                ${ans.answer_text ? `<div class="pp-team-card-text">${escapeHtml(ans.answer_text)}</div>` : ''}
-                ${!ans.image_url && !ans.answer_text ? `<span style="font-size:34px;color:#6B6B66;">（無回答）</span>` : ''}
+                ${ans.has_approved && ans.image_url ? `<img src="${escapeHtml(ans.image_url)}" class="pp-team-card-img" alt="解答画像" />` : ''}
+                ${ans.has_approved && ans.answer_text ? `<div class="pp-team-card-text">${escapeHtml(ans.answer_text)}</div>` : ''}
+                ${!ans.has_approved || (!ans.image_url && !ans.answer_text) ? `<span style="font-size:34px;color:#6B6B66;">（回答なし）</span>` : ''}
               </div>
             </div>
-          `).join('') : `<div class="pp-free-q-card" style="position:static;width:100%;height:100%;justify-content:center;"><div style="font-size:48px;color:#6B6B66;">公開承認済みの解答はまだありません</div></div>`}
+          `).join('')}
         </div>
-        <div class="pp-footer-area"><div class="pp-footer-text">各チームの解答を確認しています</div></div>
+        <div class="pp-footer-area"><div class="pp-footer-text">各チームの解答を確認しています（全 ${allTeamRows.length} チーム）</div></div>
         <div class="pp-pt-box">${question.points} pt</div>
       `;
     }
@@ -373,7 +384,7 @@ function renderScreenView() {
       <div class="pp-pt-box">${question.points} pt</div>
     `;
   }
-  // 5. 正誤ハイライト（択一はまとめ強調 / 記述・手書きは6チームずつページング・部分点対応）
+  // 5. 正誤ハイライト（択一はまとめ強調 / それ以外は全チームを6チームずつページング）
   else if (phase === 'show_results') {
     const isChoice = isChoiceType(question.question_type);
     const list = answers || [];
@@ -394,9 +405,22 @@ function renderScreenView() {
         <div class="pp-pt-box">${question.points} pt</div>
       `;
     } else {
-      const totalPages = Math.max(1, Math.ceil(list.length / ANSWERS_PER_PAGE));
+      const answerMap = new Map(list.map(a => [a.team_id, a]));
+      const allTeamRows = (teams || []).map(t => {
+        const ans = answerMap.get(t.id);
+        return {
+          team_id: t.id,
+          team_name: t.name,
+          answer_text: ans ? ans.answer_text : null,
+          image_url: ans ? ans.image_url : null,
+          is_correct: ans ? ans.is_correct : false,
+          awarded_points: ans ? ans.awarded_points : 0,
+          has_approved: Boolean(ans)
+        };
+      });
+      const totalPages = Math.max(1, Math.ceil(allTeamRows.length / ANSWERS_PER_PAGE));
       const safePage = Math.min(displayPage, totalPages);
-      const slice = list.slice((safePage - 1) * ANSWERS_PER_PAGE, safePage * ANSWERS_PER_PAGE);
+      const slice = allTeamRows.slice((safePage - 1) * ANSWERS_PER_PAGE, safePage * ANSWERS_PER_PAGE);
       const gridCls = slice.length <= 2 ? 'cols-2 rows-1' : (slice.length <= 4 ? 'cols-2' : 'cols-3');
 
       innerHtml = `
@@ -413,8 +437,8 @@ function renderScreenView() {
         <div class="pp-answers-stage ${gridCls}">
           ${slice.map(ans => {
             const pts = Number(ans.awarded_points || 0);
-            const isFull = ans.is_correct && pts >= question.points;
-            const isPartial = pts > 0 && pts < question.points;
+            const isFull = ans.has_approved && ans.is_correct && pts >= question.points;
+            const isPartial = ans.has_approved && pts > 0 && pts < question.points;
             const cls = isFull ? 'is-correct' : (isPartial ? 'is-partial' : 'is-wrong');
             const badgeText = isFull ? `正解 +${pts}pt` : (isPartial ? `部分点 +${pts}pt` : '');
             return `
@@ -424,9 +448,9 @@ function renderScreenView() {
                   ${badgeText ? `<span class="pp-correct-pill-black" style="padding:4px 16px;font-size:24px;">${badgeText}</span>` : ''}
                 </div>
                 <div class="pp-team-card-body">
-                  ${ans.image_url ? `<img src="${escapeHtml(ans.image_url)}" class="pp-team-card-img" alt="解答画像" />` : ''}
-                  ${ans.answer_text ? `<div class="pp-team-card-text">${escapeHtml(ans.answer_text)}</div>` : ''}
-                  ${!ans.image_url && !ans.answer_text ? `<span style="font-size:34px;color:#6B6B66;">（無回答）</span>` : ''}
+                  ${ans.has_approved && ans.image_url ? `<img src="${escapeHtml(ans.image_url)}" class="pp-team-card-img" alt="解答画像" />` : ''}
+                  ${ans.has_approved && ans.answer_text ? `<div class="pp-team-card-text">${escapeHtml(ans.answer_text)}</div>` : ''}
+                  ${!ans.has_approved || (!ans.image_url && !ans.answer_text) ? `<span style="font-size:34px;color:#6B6B66;">（回答なし）</span>` : ''}
                 </div>
               </div>
             `;
@@ -510,6 +534,7 @@ function renderGroupedChoiceAnswers(question, answers, correctKey) {
         const picked = (answers || []).filter(a => (a.answer_text || '').trim().toUpperCase() === c.key);
         const isCorrect = normCorrect && c.key === normCorrect;
         const isWrong = normCorrect && c.key !== normCorrect;
+        const densityCls = picked.length >= 13 ? 'density-xs' : (picked.length >= 7 ? 'density-sm' : '');
         return `
           <div class="pp-grouped-card ${isCorrect ? 'is-correct' : ''} ${isWrong ? 'is-wrong' : ''}">
             <div class="pp-grouped-head">
@@ -517,7 +542,7 @@ function renderGroupedChoiceAnswers(question, answers, correctKey) {
               <div class="pp-grouped-label">${escapeHtml(c.label || `選択肢${c.key}`)}</div>
               <span class="pp-grouped-count">${picked.length} チーム</span>
             </div>
-            <div class="pp-grouped-teams">
+            <div class="pp-grouped-teams ${densityCls}">
               ${picked.length > 0
                 ? picked.map(p => `<span class="pp-grouped-chip">${escapeHtml(p.team_name)}</span>`).join('')
                 : `<span style="font-size:28px;color:#6B6B66;">選択したチームなし</span>`}
@@ -814,12 +839,12 @@ function renderAdminView() {
     const isChoiceQ = current_question && isChoiceType(current_question.question_type);
     const approvedCount = (answers || []).filter(a => a.is_approved).length;
 
-    // ページ送りの総ページ数算出
+    // ページ送りの総ページ数算出（順位表と同じく全チーム数基準に統一）
     let totalPages = 1;
     if (state.phase === 'scoreboard') {
       totalPages = Math.max(1, Math.ceil((teams || []).length / RANKING_PER_PAGE));
     } else if ((state.phase === 'show_answers' || state.phase === 'show_results') && !isChoiceQ) {
-      totalPages = Math.max(1, Math.ceil(approvedCount / ANSWERS_PER_PAGE));
+      totalPages = Math.max(1, Math.ceil((teams || []).length / ANSWERS_PER_PAGE));
     }
 
     mainTabHtml = `
