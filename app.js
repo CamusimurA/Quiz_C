@@ -1,7 +1,7 @@
 // =========================================================
 // ★ Supabase 接続設定（ここをご自身のプロジェクト値に書き換えてください）
 // =========================================================
-const SUPABASE_URL = 'https://qwjascgzpdrqxuygrtwg.supabase.co/rest/v1/'.trim().replace(/\/+$/, '');
+const SUPABASE_URL = 'https://qwjascgzpdrqxuygrtwg.supabase.co'.trim().replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = 'sb_publishable_PHcuXgDtDhx_qOJznnu-JQ_jJ-7HFIt'.trim();
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
