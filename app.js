@@ -198,19 +198,10 @@ function renderScreenView() {
       <div class="pp-footer-area"><div class="pp-footer-text">総合得点ランキング（全${ranked.length}チーム）</div></div>
     `;
   }
-  // 1. 待機画面（スライド1再現・最大18チーム対応）
+  // 1. 待機画面（背景画像のみ全画面表示）
   else if (phase === 'waiting' || !question) {
     isTitle = true;
-    const teamList = teams || [];
-    innerHtml = `
-      <div class="title-q-circle">?</div>
-      <div class="title-teal-square"></div>
-      <div class="title-pill">チーム対抗</div>
-      <div class="title-main-text">Quiz</div>
-      <div class="title-bottom-boxes ${teamList.length > 8 ? 'many-teams' : ''}">
-        ${teamList.map(t => `<div class="title-team-rect">${escapeHtml(t.name)}</div>`).join('')}
-      </div>
-    `;
+    innerHtml = '';
   }
   // 2. 出題中・締切画面（ジャンル削除・2/4/6択・適切なフッター指示文）
   else if (phase === 'answering' || phase === 'closed') {
