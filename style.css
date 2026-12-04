@@ -60,65 +60,10 @@ body {
   background-color: var(--pink);
 }
 
-/* ----- スライド1：タイトル待機画面 ----- */
-.title-pill {
-  position: absolute;
-  left: 96px;
-  top: 176px;
-  height: 76px;
-  padding: 0 36px;
-  background: var(--white);
-  border: 4px solid var(--black);
-  border-radius: 9999px;
-  box-shadow: 6px 6px 0px var(--black);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-ui);
-  font-size: 34px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-}
-
-.title-main-text {
-  position: absolute;
-  left: 96px;
-  top: 274px;
-  font-family: var(--font-slide);
-  font-size: 184px;
-  font-weight: 900;
-  line-height: 0.96;
-  letter-spacing: -0.02em;
-}
-
-.title-q-circle {
-  position: absolute;
-  left: 1432px;
-  top: 108px;
-  width: 376px;
-  height: 376px;
-  border-radius: 50%;
-  background: var(--yellow);
-  border: 5px solid var(--black);
-  box-shadow: 12px 12px 0px var(--black);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 248px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.title-teal-square {
-  position: absolute;
-  left: 1476px;
-  top: 726px;
-  width: 212px;
-  height: 212px;
-  background: var(--teal);
-  border: 5px solid var(--black);
-  box-shadow: 12px 12px 0px var(--black);
-  transform: rotate(12deg);
+/* ----- スライド1：タイトル待機画面（画像のみ全画面） ----- */
+.slide-canvas.is-title-bg {
+  background: url('./waiting.png') no-repeat center center;
+  background-size: cover;
 }
 
 /* 最大18チームまで美しく収まる待機チーム一覧 */
