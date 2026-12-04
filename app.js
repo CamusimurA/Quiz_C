@@ -836,7 +836,7 @@ function renderAdminView() {
         <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;">
           <div style="min-width:260px;">
             <label>出題する問題を選択</label>
-            <select id="admin-q-select" onchange="adminChangeState(this.value ? Number(this.value) : null, '${state.phase}', 1)">
+            <select id="admin-q-select" onchange="adminChangeState(this.value ? Number(this.value) : null, 'waiting', 1)">
               <option value="">-- 問題未選択 --</option>
               ${questions.map(q => `
                 <option value="${q.id}" ${state.current_question_id === q.id ? 'selected' : ''}>
