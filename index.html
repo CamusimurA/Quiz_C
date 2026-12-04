@@ -616,6 +616,10 @@
     let adminTab = 'live'; // 'live' | 'questions' | 'history'
     let editingQuestion = null;
     let selectedChoice = '';
+    let selectedFileBlob = null;
+    let selectedFilePreview = '';
+    let renderedTeamQuestionKey = '';
+
 
     // 形式ラベル変換
     const TYPE_LABELS = {
@@ -919,9 +923,29 @@
     // =========================================================
     function renderTeamView() {
       const { team_name, team_score, phase, question, my_answer } = viewData;
+      const currentKey = `${phase}_${question ? question.order_num : 'none'}`;
+
+      // ★ 解答受付中に同じ問題を表示している間は、入力中の文字や選択画像を消さないよう再描画しない
+      if (phase === 'answering' && question && renderedTeamQuestionKey === currentKey) {
+        const scoreEl = document.getElementById('team-score-display');
+        if (scoreEl) scoreEl.textContent = `${team_score} pt`;
+        const bannerEl = document.getElementById('team-submitted-banner');
+        if (bannerEl) bannerEl.style.display = my_answer ? 'block' : 'none';
+        return;
+      }
+
+      // 問題やフェーズが切り替わったときは選択状態をリセット
+      renderedTeamQuestionKey = currentKey;
+      selectedFileBlob = null;
+      if (selectedFilePreview) {
+        URL.revokeObjectURL(selectedFilePreview);
+        selectedFilePreview = '';
+      }
+
       let bodyHtml = '';
 
       if (phase !== 'answering' || !question) {
+        selectedChoice = '';
         bodyHtml = `
           <div class="mobile-card" style="text-align:center;padding:32px 18px;">
             <span class="badge badge-genre" style="margin:0 auto;">${PHASE_LABELS[phase] || '待機中'}</span>
@@ -955,20 +979,19 @@
             <div style="font-size:1.15rem;font-weight:900;line-height:1.4;">${escapeHtml(question.question_text)}</div>
           </div>
 
-          ${my_answer ? `
-            <div style="background:#dcfce7;color:#166534;padding:12px 16px;border-radius:12px;font-weight:700;font-size:0.9rem;">
-              ✅ 解答送信済み（受付時間内なら再送信で上書きできます）
-            </div>
-          ` : ''}
+          <div id="team-submitted-banner" style="display:${my_answer ? 'block' : 'none'};background:#dcfce7;color:#166534;padding:12px 16px;border-radius:12px;font-weight:700;font-size:0.9rem;">
+            ✅ 解答送信済み（受付時間内なら再送信で上書きできます）
+          </div>
 
           <div class="mobile-card">
             ${isChoice ? `
               <label>選択肢をタップしてください</label>
-              <div class="mobile-choices">
+              <div class="mobile-choices" id="mobile-choices-box">
                 ${(question.choices || []).map(c => `
                   <button type="button"
                     class="mobile-choice-btn key-${escapeHtml(c.key)} ${selectedChoice === c.key ? 'selected' : ''}"
-                    onclick="selectedChoice='${escapeHtml(c.key)}'; renderTeamView();">
+                    data-choice="${escapeHtml(c.key)}"
+                    onclick="selectMobileChoice('${escapeHtml(c.key)}')">
                     <span class="font-en">${escapeHtml(c.key)}</span>
                     <span class="sub">${escapeHtml(c.label || '')}</span>
                   </button>
@@ -985,9 +1008,15 @@
 
             ${allowHandwriting ? `
               <div>
-                <label>手書きフリップを撮影・アップロード</label>
-                <input type="file" id="team-file-input" accept="image/*" capture="environment" style="padding:10px;background:var(--bg-sub);border-radius:10px;width:100%;" />
-                <p style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">※自動で軽量サイズに圧縮して送信されます</p>
+                <label>手書きフリップを撮影・選択</label>
+                <!-- ★ capture属性を外し、選択直後にhandleFileSelectでJS変数へ確保 -->
+                <input type="file" id="team-file-input" accept="image/*" onchange="handleFileSelect(event)" style="padding:10px;background:var(--bg-sub);border-radius:10px;width:100%;" />
+                <div id="file-preview-area" style="margin-top:10px;">
+                  ${my_answer?.image_url ? `
+                    <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:4px;">現在送信済みの画像：</div>
+                    <img src="${escapeHtml(my_answer.image_url)}" style="max-height:160px;border-radius:8px;border:1px solid var(--border-color);" />
+                  ` : ''}
+                </div>
               </div>
             ` : ''}
 
@@ -1002,11 +1031,50 @@
         <div class="mobile-container">
           <div class="mobile-topbar">
             <span>${escapeHtml(team_name)}</span>
-            <span class="font-en">${team_score} pt</span>
+            <span class="font-en" id="team-score-display">${team_score} pt</span>
           </div>
           ${bodyHtml}
         </div>
       `;
+    }
+
+    // 4択ボタン選択時の見た目切り替え（全体再描画せずにクラスだけ変更）
+    function selectMobileChoice(key) {
+      selectedChoice = key;
+      document.querySelectorAll('#mobile-choices-box .mobile-choice-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.choice === key);
+      });
+    }
+
+    // 写真選択・撮影直後に圧縮してJS変数へ保存＆プレビュー表示
+    async function handleFileSelect(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const previewArea = document.getElementById('file-preview-area');
+      if (previewArea) {
+        previewArea.innerHTML = `<div style="font-size:0.85rem;color:var(--primary);font-weight:700;">⏳ 画像を圧縮処理中...</div>`;
+      }
+
+      try {
+        const compressedBlob = await compressImageFile(file);
+        selectedFileBlob = compressedBlob;
+
+        if (selectedFilePreview) URL.revokeObjectURL(selectedFilePreview);
+        selectedFilePreview = URL.createObjectURL(compressedBlob);
+
+        if (previewArea) {
+          previewArea.innerHTML = `
+            <div style="background:#eff6ff;border:2px solid var(--primary);border-radius:10px;padding:10px;text-align:center;">
+              <div style="font-size:0.85rem;color:var(--primary);font-weight:900;margin-bottom:6px;">📸 画像をセットしました（「解答を送信する」を押してください）</div>
+              <img src="${selectedFilePreview}" style="max-height:180px;max-width:100%;border-radius:8px;" />
+            </div>
+          `;
+        }
+      } catch (err) {
+        alert('画像の読み込みに失敗しました。もう一度お試しください。');
+        if (previewArea) previewArea.innerHTML = '';
+      }
     }
 
     // スマホ画像をCanvasで長辺1000px・JPEG圧縮
@@ -1046,13 +1114,10 @@
       const isChoice = q.question_type === 'choice4' || q.question_type === 'image_choice4';
 
       const textEl = document.getElementById('team-text-input');
-      const fileEl = document.getElementById('team-file-input');
-
       const answerText = isChoice ? selectedChoice : (textEl ? textEl.value.trim() : '');
-      const file = fileEl && fileEl.files ? fileEl.files[0] : null;
 
-      if (!answerText && !file && !viewData.my_answer?.image_url) {
-        alert('解答を入力するか、写真を撮影してください。');
+      if (!answerText && !selectedFileBlob && !viewData.my_answer?.image_url) {
+        alert('解答を入力するか、写真を撮影・選択してください。');
         return;
       }
 
@@ -1062,12 +1127,12 @@
       try {
         let uploadedUrl = viewData.my_answer?.image_url || null;
 
-        if (file) {
-          const compressedBlob = await compressImageFile(file);
+        // ★ input要素ではなく、JS変数に確保済みの selectedFileBlob をアップロード
+        if (selectedFileBlob) {
           const fileName = `${crypto.randomUUID()}.jpg`;
           const { error: upErr } = await sb.storage
             .from('answer-images')
-            .upload(fileName, compressedBlob, { contentType: 'image/jpeg' });
+            .upload(fileName, selectedFileBlob, { contentType: 'image/jpeg' });
           if (upErr) throw upErr;
 
           const { data: pubData } = sb.storage.from('answer-images').getPublicUrl(fileName);
