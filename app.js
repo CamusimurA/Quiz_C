@@ -76,8 +76,21 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
+
+function safeUrl(url) {
+  if (!url) return '';
+  try {
+    const parsed = new URL(String(url));
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch (_) {}
+  return '';
+}
+
 
 function formatVideoEmbed(url) {
   if (!url) return null;
@@ -121,7 +134,6 @@ function setupRealtime() {
   if (!TOKEN) return;
   sb.channel('quiz-realtime')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'quiz_state' }, () => fetchViewData())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'answers' }, () => fetchViewData())
     .subscribe();
 
   setInterval(() => {
@@ -1164,7 +1176,7 @@ function renderAdminView() {
                   <td style="display:flex;gap:6px;flex-wrap:wrap;">
                     <button class="btn" style="padding:6px 10px;font-size:0.8rem;" onclick="copyText('${escapeHtml(fullUrl)}')">📋 コピー</button>
                     <button class="btn btn-yellow" style="padding:6px 10px;font-size:0.8rem;" onclick="adminRegenToken('team', ${t.id})">🔄 再発行</button>
-                    <button class="btn btn-coral" style="padding:6px 10px;font-size:0.8rem;" onclick="adminDeleteTeam(${t.id}, '${escapeHtml(t.name)}')">削除</button>
+                    <button class="btn btn-coral" style="padding:6px 10px;font-size:0.8rem;" onclick="adminDeleteTeam(${t.id})">削除</button>
                   </td>
                 </tr>
               `;
@@ -1391,7 +1403,9 @@ async function adminRenameTeam(teamId) {
   await fetchViewData();
 }
 
-async function adminDeleteTeam(teamId, teamName) {
+async function adminDeleteTeam(teamId) {
+  const target = (viewData.teams || []).find(t => t.id === teamId);
+  const teamName = target ? target.name : `ID:${teamId}`;
   if (!confirm(`「${teamName}」を削除しますか？（これまでの解答・得点も削除されます）`)) return;
   await sb.rpc('admin_delete_team', { p_token: TOKEN, p_team_id: teamId });
   await fetchViewData();
