@@ -20,6 +20,7 @@ let selectedChoice = '';
 let selectedFileBlob = null;
 let selectedFilePreview = '';
 let renderedTeamQuestionKey = '';
+let lastScreenRenderKey = '';
 
 const PHASE_LABELS = {
   waiting: '待機中（タイトル）',
@@ -170,6 +171,9 @@ function renderApp() {
 // ① プロジェクター投影画面（Screen View）
 // =========================================================
 function renderScreenView() {
+  const screenKey = JSON.stringify(viewData);
+  if (screenKey === lastScreenRenderKey) return;
+  lastScreenRenderKey = screenKey;
   const { phase, question, answers, teams } = viewData;
   const displayPage = Math.max(1, Number(viewData.display_page || 1));
   const qNumStr = question ? String(question.order_num).padStart(2, '0') : '01';
@@ -235,9 +239,7 @@ function renderScreenView() {
     } else if (qType === 'image') {
       bodyHtml = `
         <div class="pp-media-left-card">
-          ${question.media_url
-            ? `<img src="${escapeHtml(question.media_url)}" alt="問題画像" />`
-            : `<div style="font-size:36px;color:#6B6B66;">画像未設定</div>`}
+          ${renderMediaContent(question.media_url, false, 'image')}
         </div>
         <div class="pp-media-right-q">${escapeHtml(question.question_text)}</div>
       `;
@@ -249,7 +251,7 @@ function renderScreenView() {
     } else if (qType === 'video') {
       bodyHtml = `
         <div class="pp-media-left-card">
-          ${renderVideoArea(question.media_url, false)}
+          ${renderMediaContent(question.media_url, false, 'video')}
         </div>
         <div class="pp-media-right-q">${escapeHtml(question.question_text)}</div>
       `;
@@ -350,9 +352,7 @@ function renderScreenView() {
     } else if (qType === 'image') {
       bodyHtml = `
         <div class="pp-media-left-card">
-          ${(question.answer_media_url || question.media_url)
-            ? `<img src="${escapeHtml(question.answer_media_url || question.media_url)}" alt="解答画像" />`
-            : `<div style="font-size:36px;color:#6B6B66;">画像未設定</div>`}
+          ${renderMediaContent(question.answer_media_url || question.media_url, true, 'image')}
         </div>
         <div class="pp-media-right-a-wrap">
           <div class="pp-media-right-qbar">
@@ -373,7 +373,7 @@ function renderScreenView() {
     } else if (qType === 'video') {
       bodyHtml = `
         <div class="pp-media-left-card">
-          ${renderVideoArea(question.answer_media_url || question.media_url, true)}
+          ${renderMediaContent(question.answer_media_url || question.media_url, true, 'video')}
         </div>
         <div class="pp-media-right-a-wrap">
           <div class="pp-media-right-qbar">
@@ -564,6 +564,29 @@ function renderGroupedChoiceAnswers(question, answers, correctKey) {
       }).join('')}
     </div>
   `;
+}
+
+function isVideoUrl(url) {
+  if (!url) return false;
+  const s = String(url).trim();
+  if (/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/.test(s)) {
+    return true;
+  }
+  return /\.(mp4|webm|mov|m4v|ogv|ogg)(\?.*|#.*)?$/i.test(s);
+}
+
+function renderMediaContent(url, isAnswer, fallbackKind = 'image') {
+  const cleanUrl = (typeof safeUrl === 'function') ? safeUrl(url) : (url || '').trim();
+  if (!cleanUrl) {
+    if (fallbackKind === 'video') {
+      return renderVideoArea('', isAnswer);
+    }
+    return `<div style="font-size:36px;color:#6B6B66;">画像未設定</div>`;
+  }
+  if (isVideoUrl(cleanUrl)) {
+    return renderVideoArea(cleanUrl, isAnswer);
+  }
+  return `<img src="${escapeHtml(cleanUrl)}" alt="${isAnswer ? '解答画像' : '問題画像'}" />`;
 }
 
 function renderVideoArea(url, isAnswer) {
